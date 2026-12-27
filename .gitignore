@@ -10,4 +10,6 @@ erl_crash.dump
 
 # Local tooling
 .codegraph/
+.atl/
+/odd/
 .DS_Store
