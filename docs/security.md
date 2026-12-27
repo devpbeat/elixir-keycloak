@@ -26,15 +26,25 @@ Tests are in [token_auth_test.exs](../apps/token_auth/test/token_auth_test.exs) 
 
 ```mermaid
 flowchart TD
-  T[Token with a kid] --> M{In memory?}
-  M -->|yes| OK[Verify the signature]
-  M -->|no| W{Refreshed in the<br/>last 10 seconds?}
-  W -->|yes| X[401, without asking Keycloak]
-  W -->|no| F[Fetch the keys from Keycloak]
-  F --> G{There now?}
+  ST["Service starts"] --> F
+  TI["Every 5 minutes"] --> F
+  T["Token with a kid"] --> M{"kid in memory (ETS)?"}
+  M -->|yes| OK["Verify the signature"]
+  M -->|no| W{"Any attempt in the<br/>last 10 seconds?"}
+  W -->|yes| Z{"Any keys in memory?"}
+  W -->|no| F["GET the JWKS from Keycloak<br/>one at a time"]
+  F -->|"error, timeout<br/>or no signing keys"| KEEP["Keep the previous keys<br/>and log an error"]
+  F -->|200| P["Keep RSA and EC keys with use = sig<br/>skip malformed ones"]
+  P --> REP["Replace the set:<br/>new keys in, withdrawn keys out"]
+  REP --> G{"kid there now?"}
+  KEEP --> G
   G -->|yes| OK
-  G -->|no| X
+  G -->|no| Z
+  Z -->|yes| X["401 unknown_key"]
+  Z -->|no| Y["503 authentication_unavailable"]
 ```
+
+The last question only applies when a token started the refresh.
 
 | Situation | Behaviour | Test |
 | --- | --- | --- |

@@ -8,6 +8,26 @@ The migration has three phases, and each can be undone until the last one.
 | 2. Legacy off | `LEGACY_LOGIN_ENABLED=false` | Linked users, through Keycloak |
 | 3. Legacy code deleted | | The same, with no way back |
 
+```mermaid
+stateDiagram-v2
+  state "1. Both logins" as both
+  state "2. Legacy off" as off
+  state "3. Legacy code deleted" as gone
+  [*] --> both: deploy with LEGACY_LOGIN_ENABLED=true
+  both --> off: unlinked_users is 0 and no legacy use
+  off --> both: something was missed, set it back to true
+  off --> gone: no need to go back
+  gone --> [*]
+  note right of both
+    Legacy and Keycloak tokens accepted
+    Users link their accounts
+  end note
+  note right of off
+    /api/login and /api/account/link: 410
+    Legacy tokens: 401
+  end note
+```
+
 ## Phase 1: link the accounts
 
 Existing clients need no changes. Each user gets a Keycloak account and links it once, giving the

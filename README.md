@@ -24,11 +24,12 @@ legacy client ─── legacy token ────┘       └── token excha
 | [Architecture](docs/architecture.md) | How the pieces fit, with diagrams, and where to start reading |
 | [Security](docs/security.md) | Which attacks are covered, how, and by which test |
 | [Keycloak setup](docs/keycloak.md) | What the realm contains and how the exchange works |
+| [Decisions](docs/decisions.md) | The debatable choices, their alternatives and their cost |
 | [API](docs/api.md) | Routes, errors and demo users |
 | [Running the migration](docs/migration.md) | Linking accounts, retiring the legacy login, troubleshooting |
 
-There was no legacy code to start from, so **the legacy login here is an assumption**: a `users`
-table with bcrypt passwords, and `POST /api/login` returning an HS256 JWT.
+The legacy login is a simple Phoenix one: a `users` table with bcrypt passwords, and
+`POST /api/login`, which returns an HS256 JWT.
 
 ## Start
 

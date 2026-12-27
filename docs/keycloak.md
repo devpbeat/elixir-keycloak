@@ -35,38 +35,55 @@ The difference is intentional. Anyone who signs in may talk to A, while B needs 
 `audience resolve` mapper turns that role into the audience.
 
 ```mermaid
-flowchart LR
-  subgraph T1[Token from demo-cli]
-    S1[Scope service-a-access] -->|audience mapper| A1[aud: service-a]
+flowchart TB
+  subgraph users[Users]
+    AL["alice<br/>role reports:read"]
+    BO["bob<br/>no role"]
   end
-  subgraph T2[Token after the exchange]
-    R[User has the role reports:read] --> BOTH{Both?}
-    S2[Client service-a has the scope<br/>service-b-access] --> BOTH
-    BOTH -->|yes| A2[aud: service-b<br/>role: reports:read]
-    BOTH -->|no| E[Exchange refused]
+  subgraph cli["demo-cli"]
+    S1["scope basic: sub"]
+    S2["scope service-a-access:<br/>audience mapper"]
+    S3["scope roles: adds nothing,<br/>no role is available here"]
   end
-  A1 -->|service-a may present it| T2
+  subgraph sa["service-a"]
+    S4["scope basic: sub"]
+    S5["scope service-b-access:<br/>allows the role reports:read"]
+    S6["scope roles: writes the role<br/>and the audience"]
+  end
+  subgraph sb["service-b"]
+    R["role reports:read"]
+  end
+  AL -->|password grant| cli
+  BO -->|password grant| cli
+  cli --> T1["Original token<br/>aud: service-a<br/>azp: demo-cli<br/>no roles"]
+  T1 -->|"presented by service-a"| sa
+  R -.->|"granted to alice"| AL
+  R -.->|"mapped to the scope"| S5
+  sa -->|"alice: role and scope match"| T2["Exchanged token<br/>aud: service-b<br/>azp: service-a<br/>roles: reports:read"]
+  sa -->|"bob: no role"| E["400 Requested audience<br/>not available"]
 ```
 
 ## How Keycloak decides on an exchange
 
 ```mermaid
 flowchart TD
-  Q[Exchange request] --> C{Valid client credentials?}
-  C -->|no| E1[unauthorized_client]
-  C -->|yes| S{Exchange enabled<br/>on this client?}
-  S -->|no| E2[invalid_request]
-  S -->|yes| V{Subject token valid<br/>and session open?}
-  V -->|no| E3[invalid_request:<br/>Invalid token]
-  V -->|yes| U{Is this client in<br/>the token's aud?}
-  U -->|no| E4[Refused]
-  U -->|yes| D{Is service-b available<br/>for this user and client?}
-  D -->|no| E5[invalid_request:<br/>Requested audience not available]
-  D -->|yes| OK[New token:<br/>same sub, aud service-b]
+  Q["POST token endpoint<br/>grant_type = token-exchange"] --> C{"Client credentials valid?"}
+  C -->|no| E1["unauthorized_client<br/>A answers 502"]
+  C -->|yes| S{"standard.token.exchange.enabled<br/>on this client?"}
+  S -->|no| E2["invalid_request<br/>A answers 502"]
+  S -->|yes| V{"Subject token signed by this realm,<br/>not expired, session open?"}
+  V -->|no| E3["invalid_request: Invalid token<br/>A answers 401"]
+  V -->|yes| U{"Is service-a in the token's aud?"}
+  U -->|no| E4["Refused<br/>A answers 502"]
+  U -->|yes| X{"Does the requested audience exist?"}
+  X -->|no| E6["invalid_client: Audience not found<br/>A answers 502"]
+  X -->|yes| D{"User has a role in service-b, and<br/>service-a has a scope that allows it?"}
+  D -->|no| E5["invalid_request:<br/>Requested audience not available<br/>A answers 403"]
+  D -->|yes| OK["New access token, signed by Keycloak<br/>sub: unchanged<br/>aud: service-b<br/>azp: service-a<br/>exp: not after the original's"]
 ```
 
 The diagram shows the conditions, not necessarily the order in which Keycloak evaluates them.
-Service A turns the third refusal into 401, the last one into 403 and the rest into 502.
+A 502 means a configuration problem, which the user cannot solve.
 
 ## The exchange with curl
 
