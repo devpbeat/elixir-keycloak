@@ -1,0 +1,13 @@
+# Secrets
+.env
+
+# Elixir
+/_build/
+/deps/
+/cover/
+erl_crash.dump
+*.ez
+
+# Local tooling
+.codegraph/
+.DS_Store
