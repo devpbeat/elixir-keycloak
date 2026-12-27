@@ -59,7 +59,10 @@ defmodule TokenAuthTest do
           {%{"aud" => nil}, :wrong_audience},
           {%{"typ" => "ID"}, :wrong_token_type},
           {%{"typ" => "Refresh"}, :wrong_token_type},
-          {%{"typ" => nil}, :wrong_token_type}
+          {%{"typ" => nil}, :wrong_token_type},
+          {%{"sub" => nil}, :missing_subject},
+          {%{"sub" => ""}, :missing_subject},
+          {%{"sub" => 1}, :missing_subject}
         ] do
       assert {change, TokenAuth.verify(sign(claims(change), key), policies)} ==
                {change, {:error, reason}}

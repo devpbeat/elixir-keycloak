@@ -104,6 +104,20 @@ defmodule TokenAuth.JwksCacheTest do
     assert {:error, :unknown_key} = JwksCache.fetch_key(cache, "oct")
   end
 
+  test "skips a malformed key and keeps the valid ones", context do
+    broken = Map.merge(context.jwk, %{"kid" => "broken", "n" => "!!"})
+    respond(context, {:ok, [broken, Map.put(context.jwk, "kid", "k1")]})
+
+    log =
+      capture_log(fn ->
+        cache = start_cache(context, nil, cooldown_ms: 60_000)
+        assert {:ok, _} = JwksCache.fetch_key(cache, "k1")
+        assert {:error, :unknown_key} = JwksCache.fetch_key(cache, "broken")
+      end)
+
+    assert log =~ "broken"
+  end
+
   defp start_cache(context, kids, opts) do
     if kids, do: publish(context, kids)
     issuer = context.issuer

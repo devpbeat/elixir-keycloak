@@ -20,6 +20,7 @@ defmodule TokenAuth do
           | :not_yet_valid
           | :wrong_audience
           | :wrong_token_type
+          | :missing_subject
 
   @spec verify(String.t(), [Policy.t()]) :: {:ok, atom(), map()} | {:error, reason()}
   def verify(token, policies) do
@@ -30,7 +31,8 @@ defmodule TokenAuth do
          {:ok, claims} <- check_signature(token, key, policy),
          :ok <- check_times(claims, policy),
          :ok <- check_audience(claims, policy),
-         :ok <- check_token_type(claims, policy) do
+         :ok <- check_token_type(claims, policy),
+         :ok <- check_subject(claims) do
       {:ok, policy.name, claims}
     end
   end
@@ -105,4 +107,8 @@ defmodule TokenAuth do
   defp check_token_type(_claims, %{token_type: :unchecked}), do: :ok
   defp check_token_type(%{"typ" => type}, %{token_type: type}), do: :ok
   defp check_token_type(_claims, _policy), do: {:error, :wrong_token_type}
+
+  # Everything after this point identifies the user by `sub`.
+  defp check_subject(%{"sub" => sub}) when is_binary(sub) and sub != "", do: :ok
+  defp check_subject(_claims), do: {:error, :missing_subject}
 end

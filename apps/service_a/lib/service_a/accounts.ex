@@ -10,7 +10,8 @@ defmodule ServiceA.Accounts do
 
   @doc "Checks a legacy password. Takes the same time whether or not the email exists."
   def verify_password(email, password) do
-    user = Repo.get_by(User, email: email)
+    # Postgres rejects NUL characters, and bcrypt ignores whatever follows one.
+    user = if not String.contains?(email <> password, <<0>>), do: Repo.get_by(User, email: email)
 
     cond do
       is_nil(user) ->

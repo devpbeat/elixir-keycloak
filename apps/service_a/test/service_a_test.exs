@@ -59,6 +59,15 @@ defmodule ServiceATest do
     end
   end
 
+  test "a NUL character in the credentials is a failed login, not an error" do
+    Application.put_env(:service_a, :legacy_login, enabled: true, jwt_secret: @secret)
+
+    for {email, password} <- [{"a\0b@example.test", "x"}, {"a@example.test", "x\0y"}] do
+      conn = call(conn(:post, "/api/login", %{"email" => email, "password" => password}))
+      assert {conn.status, error(conn)} == {401, "invalid_credentials"}
+    end
+  end
+
   test "403 without the required permission" do
     conn = assign(conn(:get, "/"), :current_user, user(["other"]))
     assert %{status: 403, halted: true} = RequirePermission.call(conn, "admin")

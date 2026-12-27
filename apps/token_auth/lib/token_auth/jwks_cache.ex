@@ -29,6 +29,8 @@ defmodule TokenAuth.JwksCache do
           {:ok, JOSE.JWK.t()} | {:error, :unknown_key | :keys_unavailable}
   def fetch_key(cache, kid) do
     with :error <- lookup(cache, kid), do: GenServer.call(cache, {:find, kid}, @call_timeout)
+  catch
+    :exit, {:timeout, _call} -> {:error, :keys_unavailable}
   end
 
   @doc "A fetcher that reads the JWKS from `url`."
@@ -120,9 +122,20 @@ defmodule TokenAuth.JwksCache do
   # Only public signing keys. Keycloak also publishes an encryption key, and a symmetric
   # key ("oct") has no place in a public document.
   defp signing_keys(keys) do
-    for %{"kid" => kid, "kty" => type, "use" => "sig"} = key <- keys, type in ["RSA", "EC"] do
-      {kid, JOSE.JWK.from_map(key)}
+    for %{"kid" => kid, "kty" => type, "use" => "sig"} = key <- keys,
+        type in ["RSA", "EC"],
+        jwk = parse(key) do
+      {kid, jwk}
     end
+  end
+
+  # JOSE raises on malformed keys. One bad entry must not take the valid ones down with it.
+  defp parse(key) do
+    JOSE.JWK.from_map(key)
+  rescue
+    _ ->
+      Logger.error("jwks: skipped malformed key kid=#{inspect(key["kid"])}")
+      nil
   end
 
   # Insert before deleting, so readers never see an empty table.
