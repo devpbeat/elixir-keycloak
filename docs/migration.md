@@ -50,8 +50,8 @@ curl -s localhost:4000/api/admin/auth-usage -H "Authorization: Bearer $ALICE_TOK
       frequent client takes to connect
 - [ ] The clients that use `GET /api/reports` already sign in with Keycloak
 
-The counters are per node and reset on restart. For decisions, use the logs or export the
-`[:service_a, :auth]` telemetry event.
+The counters are per node and reset on restart, and the logger drops lines in bursts. For exact
+numbers, export the `[:service_a, :auth]` telemetry event. Use the logs to see who is left.
 
 ## Phase 2: turn it off
 

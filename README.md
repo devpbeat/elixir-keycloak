@@ -98,8 +98,9 @@ Carol's email and gets nowhere.
 1. Give each user a Keycloak account and have them link it while the legacy login still works.
 2. Watch `GET /api/admin/auth-usage` (needs the `admin` permission; Alice has it) until
    `unlinked_users` is 0 and `legacy_login` and `legacy` stop growing. Those counters are per
-   node and reset on restart. For the full history, count the `authenticated method=legacy` log
-   lines, which include the user id.
+   node and reset on restart. The `authenticated method=legacy` log lines
+   show which users are left, but the logger drops lines in bursts: to count, export the
+   `[:service_a, :auth]` telemetry event.
 3. Set `LEGACY_LOGIN_ENABLED=false` in `.env` and run `docker compose up -d`. Login answers 410,
    and legacy tokens already issued stop working at once. Setting it back to `true` undoes it.
 4. Later, delete `ServiceA.LegacyLogin`, the link endpoint and the `password_hash` column.
