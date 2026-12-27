@@ -50,5 +50,105 @@ services:
       retries: 40
       start_period: 20s
 
+  app-db:
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_DB: service_a
+      POSTGRES_USER: service_a
+      POSTGRES_PASSWORD: ${APP_DB_PASSWORD:?}
+    volumes:
+      - app-db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U service_a"]
+      interval: 2s
+      retries: 30
+
+  service-a: &service-a
+    image: keycloak-migration-service-a
+    build:
+      context: .
+      args:
+        RELEASE: service_a
+    # Migrates and creates the demo users before starting.
+    command: ["sh", "-c", "bin/server eval 'ServiceA.Release.setup()' && exec bin/server start"]
+    environment: &service-a-environment
+      PORT: "4000"
+      KEYCLOAK_ISSUER: http://localhost:8080/realms/migration
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      SERVICE_A_CLIENT_SECRET: ${SERVICE_A_CLIENT_SECRET}
+      SERVICE_B_URL: http://service-b:4001
+      LEGACY_LOGIN_ENABLED: ${LEGACY_LOGIN_ENABLED:-true}
+      LEGACY_JWT_SECRET: ${LEGACY_JWT_SECRET:?}
+      DB_HOST: app-db
+      DB_NAME: service_a
+      DB_USER: service_a
+      DB_PASSWORD: ${APP_DB_PASSWORD}
+      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD}
+    ports:
+      - "127.0.0.1:4000:4000"
+    depends_on:
+      app-db:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      service-b:
+        condition: service_healthy
+    healthcheck: &health
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/$$PORT; printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3; grep -q ' 200 ' <&3"]
+      interval: 3s
+      retries: 20
+
+  service-b:
+    image: keycloak-migration-service-b
+    build:
+      context: .
+      args:
+        RELEASE: service_b
+    environment:
+      PORT: "4001"
+      KEYCLOAK_ISSUER: http://localhost:8080/realms/migration
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+    ports:
+      - "127.0.0.1:4001:4001"
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    healthcheck: *health
+
+  # Only for the integration tests: service A, same database, legacy login turned off.
+  service-a-legacy-off:
+    <<: *service-a
+    profiles: ["test"]
+    command: ["bin/server", "start"]
+    environment:
+      <<: *service-a-environment
+      LEGACY_LOGIN_ENABLED: "false"
+    ports: []
+    depends_on:
+      service-a:
+        condition: service_healthy
+
+  tests:
+    profiles: ["test"]
+    build:
+      context: .
+      target: test
+    command: ["mix", "test.integration"]
+    environment:
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      SERVICE_A_URL: http://service-a:4000
+      SERVICE_A_LEGACY_OFF_URL: http://service-a-legacy-off:4000
+      SERVICE_B_URL: http://service-b:4001
+      SERVICE_A_CLIENT_SECRET: ${SERVICE_A_CLIENT_SECRET}
+      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD}
+    depends_on:
+      service-a:
+        condition: service_healthy
+      service-b:
+        condition: service_healthy
+      service-a-legacy-off:
+        condition: service_healthy
+
 volumes:
   keycloak-db:
+  app-db:
