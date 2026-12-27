@@ -1,0 +1,54 @@
+name: keycloak-migration
+
+services:
+  keycloak-db:
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?Run "cp env.example .env" first}
+    volumes:
+      - keycloak-db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U keycloak"]
+      interval: 2s
+      retries: 30
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.4
+    # --import-realm loads keycloak/*.json, and skips a realm that already exists.
+    command: ["start", "--import-realm"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://keycloak-db/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
+      # A full URL here fixes the issuer: every token says
+      # iss=http://localhost:8080/realms/migration, whichever host was used to
+      # reach Keycloak. Containers connect to http://keycloak:8080.
+      KC_HOSTNAME: http://localhost:8080
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+      # Replace the ${...} placeholders in the realm file.
+      SERVICE_A_CLIENT_SECRET: ${SERVICE_A_CLIENT_SECRET:?}
+      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:?}
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+    healthcheck:
+      # The image has no curl, so bash speaks HTTP to the management port.
+      test:
+        - CMD-SHELL
+        - "{ printf 'HEAD /health/ready HTTP/1.0\\r\\n\\r\\n' >&0; grep 'HTTP/1.0 200'; } 0<>/dev/tcp/localhost/9000"
+      interval: 5s
+      retries: 40
+      start_period: 20s
+
+volumes:
+  keycloak-db:
